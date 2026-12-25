@@ -8,6 +8,12 @@
 
 # ComfyUI-Aaalice-Nodes
 
+> **Community fork of [Aaalice233’s project](https://github.com/Aaalice233/ComfyUI-Aaalice-Nodes).** This fork adds a persistent selection panel on the right, wrapping chips, local title/text/weight edits, a responsive grid and selected/total counts.
+>
+> Run `git clone https://github.com/tjl6412542/ComfyUI-Aaalice-Nodes.git` in `custom_nodes` and restart ComfyUI. Back up and move any existing upstream installation out of that folder first. Manager instructions below install upstream.
+>
+> To convert a CL Tagger vocabulary with `tag_to_category`, run `python scripts/build_cl_tagger_archive.py model_vocabulary.json tags.zip --csv translations.csv` from this repository. Back up the library, review conflicts and import the ZIP in Prompt Library. Optional, repeatable UTF-8 CSV files map tags to display titles in the first two columns. Later files win. Unmatched tags retain their original text. Category rules are heuristic. The converter creates a new archive without accessing your database. Supply your own vocabulary and translations.
+
 Compact parameter controls and workflow utilities for ComfyUI.
 
 > This package is a published preview. Workflows and behavior may change before the first stable release. Legacy workflows are not migrated automatically; the Library can import the supported legacy prompt-library exports described below.

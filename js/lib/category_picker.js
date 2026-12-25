@@ -21,6 +21,19 @@ export function categoryPicker({
 } = {}) {
 	let categoryTree = tree;
 	let countValues = counts;
+	// Only the selector supplies selection counts. Library pickers keep their totals.
+	function countBadge(id) {
+		if (!showCounts || (!id && !countValues)) return [];
+		const getCount = (map, uncategorized) => {
+			if (id === UNCATEGORIZED_CATEGORY_ID) return uncategorized;
+			if (id) return map?.get(id) ?? 0;
+			return (categoryTree?.roots || []).reduce((sum, root) => sum + (map?.get(root.id) ?? 0), uncategorized);
+		};
+		const total = getCount(categoryTree?.aggregateCount, categoryTree?.uncategorizedCount ?? 0);
+		if (!countValues) return [el("em", null, String(total))];
+		const selected = getCount(countValues, countValues.get(UNCATEGORIZED_CATEGORY_ID) ?? countValues.get(null) ?? 0);
+		return [el("em", `aa-category-ratio${selected ? " has-picks" : ""}`, `${selected} / ${total.toLocaleString()}`)];
+	}
 	let currentValue = String(value || "");
 	let popover = null;
 	let redrawPopover = null;
@@ -71,7 +84,7 @@ export function categoryPicker({
 			anchor: trigger,
 			ariaLabel,
 			className: "aa-category-picker-popover",
-			width: Math.max(280, Math.round(trigger.getBoundingClientRect().width)),
+			width: Math.max(countValues ? 340 : 280, Math.round(trigger.getBoundingClientRect().width)),
 			onClose: () => {
 				popover = null;
 				redrawPopover = null;
@@ -108,19 +121,18 @@ export function categoryPicker({
 			const rows = [];
 			const emptyActive = !currentValue;
 			const empty = el("button", {
-				className: `aa-category-picker__option is-empty${emptyActive ? " is-selected" : ""}`,
+				className: `aa-category-picker__option is-empty${showCounts && countValues ? " has-count" : ""}${emptyActive ? " is-selected" : ""}`,
 				attrs: { type: "button", role: "option", "aria-selected": String(emptyActive) },
-				children: [el("span", "aa-category-picker__option-expander"), el("span", "aa-category-picker__option-marker"), el("span", "aa-category-picker__option-copy", emptyLabel), icon("statusCheck")],
+				children: [el("span", "aa-category-picker__option-expander"), el("span", "aa-category-picker__option-marker"), el("span", "aa-category-picker__option-copy", emptyLabel), ...countBadge(""), icon("statusCheck")],
 			});
 			empty.addEventListener("click", () => choose(""));
 			rows.push(empty);
 			if (uncategorizedLabel && (!needle || normalized(uncategorizedLabel).includes(needle))) {
 				const active = currentValue === UNCATEGORIZED_CATEGORY_ID;
-				const count = countValues?.get(UNCATEGORIZED_CATEGORY_ID) ?? countValues?.get(null) ?? categoryTree?.uncategorizedCount ?? 0;
 				const uncategorized = el("button", {
 					className: `aa-category-picker__option is-uncategorized${showCounts ? " has-count" : ""}${active ? " is-selected" : ""}`,
 					attrs: { type: "button", role: "option", "aria-selected": String(active) },
-					children: [el("span", "aa-category-picker__option-expander"), el("span", "aa-category-picker__option-marker"), el("span", "aa-category-picker__option-copy", uncategorizedLabel), ...(showCounts ? [el("em", null, String(count))] : []), icon("statusCheck")],
+					children: [el("span", "aa-category-picker__option-expander"), el("span", "aa-category-picker__option-marker"), el("span", "aa-category-picker__option-copy", uncategorizedLabel), ...countBadge(UNCATEGORIZED_CATEGORY_ID), icon("statusCheck")],
 				});
 				uncategorized.addEventListener("click", () => choose(UNCATEGORIZED_CATEGORY_ID));
 				rows.push(uncategorized);
@@ -142,7 +154,7 @@ export function categoryPicker({
 						expander,
 						el("span", "aa-category-picker__option-marker"),
 						el("span", { className: "aa-category-picker__option-copy", children: [el("strong", null, record.pathLabel)] }),
-						...(showCounts ? [el("em", null, String((countValues || categoryTree.aggregateCount).get(record.id) || 0))] : []),
+						...countBadge(record.id),
 						icon("statusCheck"),
 					],
 				}), record.category);

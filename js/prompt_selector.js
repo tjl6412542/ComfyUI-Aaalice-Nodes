@@ -4,7 +4,7 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { ensureI18nReady, t } from "./i18n.js";
 import { installDomWidgetResizePassthrough, cleanupDomWidgetResizePassthrough } from "./lib/dom_widget_resize.js";
-import { addLifecycleDOMWidget } from "./lib/dom_widget_lifecycle.js";
+import { addLifecycleDOMWidget, bindDomWidgetWidthToNode } from "./lib/dom_widget_lifecycle.js";
 import { applyCategoryColor } from "./lib/category_color.js";
 import { categoryPicker } from "./lib/category_picker.js";
 import { collectionDisplayName, collectionSelectOption, DEFAULT_COLLECTION_ID } from "./lib/collection.js";
@@ -13,21 +13,23 @@ import { closeImagePreviewWithin, createImagePreview } from "./lib/image_preview
 import { promptLibraryStore } from "./lib/library_store.js";
 import { bindPromptEntryDetails, closePromptEntryDetailsWithin } from "./lib/prompt_entry_details.js";
 import {
-	clearPromptSelections, countPromptSelectionsByCategory, materializePromptPayload,
+	clearPromptSelections, countPromptSelectionsByCategory, editPromptSelection, materializePromptPayload,
 	normalizePromptSelectorState, resolvePromptSelections, setPromptWeight,
 	togglePromptSelection,
 } from "./lib/prompt_selector_model.js";
 import { button, createDialog, createTooltip, el, emptyState, field, icon, iconButton, isolate, searchToggleButton, selectControl } from "./lib/ui.js";
 import { copyEntryPromptText, flashCopied } from "./lib/prompt_copy.js";
+import { overviewButton, selectionOverview } from "./lib/prompt_overview.js";
+import { createSelectionPanel } from "./lib/prompt_selection_panel.js";
 import { destroyVirtualLists, mountVirtualList } from "./lib/virtual_list.js";
 import { observeDOMWidgetVisibility } from "./lib/dom_widget_visibility.js";
 import { openPromptLibraryEntryEditor, openWorkspace } from "./workspace.js";
 
 const NODE = "PromptSelector";
 const PROPERTY = "promptSelectorState";
-const DEFAULT_SIZE = [440, 560];
-const MIN_WIDTH = 440;
-const MIN_HEIGHT = 560;
+const DEFAULT_SIZE = [960, 720];
+const MIN_WIDTH = 800;
+const MIN_HEIGHT = 600;
 const MIN_WIDGET_HEIGHT = 240;
 const SELECTION_TOOLTIP_LIMIT = 12;
 const selectionSummaryTooltip = createTooltip({ delay: 260, closeDelay: 80 });
@@ -55,13 +57,20 @@ function mutate(node, callback) {
 	notifySidebarViews(host, node._aaalicePromptSelectorUpdate);
 }
 
+// Selection changes do not affect the underlying search, folder or recent order.
+const lastFilter = new WeakMap();
 function filteredEntries(node, state) {
-	const entries = promptLibraryStore.filterEntries({
+	const filters = {
 		query: node._aaalicePromptQuery,
 		categoryId: node._aaalicePromptCategory,
 		collectionId: node._aaalicePromptCollection,
 		recentFirst: node._aaalicePromptRecentFirst !== false,
-	});
+	};
+	const key = JSON.stringify(filters);
+	const index = promptLibraryStore.index;
+	const cached = lastFilter.get(node);
+	const entries = cached?.index === index && cached.key === key ? cached.entries : promptLibraryStore.filterEntries(filters);
+	lastFilter.set(node, { key, index, entries });
 	if (!node._aaalicePromptSelectedOnly) return entries;
 	const selectedIds = new Set(state.selections.map((item) => item.entryId));
 	return entries.filter((entry) => selectedIds.has(entry.id));
@@ -99,7 +108,7 @@ function selectionSummaryHeader(title, count) {
 }
 
 function categorySelectionSummary(state) {
-	const entriesById = new Map(promptLibraryStore.snapshot.entries.map((entry) => [entry.id, entry]));
+	const entriesById = promptLibraryStore.index.entryById;
 	const counts = new Map();
 	let missing = 0;
 	for (const selection of state.selections) {
@@ -128,7 +137,7 @@ function categorySelectionSummary(state) {
 }
 
 function selectedPromptSummary(state) {
-	const resolved = resolvePromptSelections(state, promptLibraryStore.snapshot.entries);
+	const resolved = resolvePromptSelections(state, promptLibraryStore.index.entryById);
 	const visible = resolved.slice(0, SELECTION_TOOLTIP_LIMIT);
 	const remaining = resolved.length - visible.length;
 	return el("article", { className: "aa-prompt-selection-summary is-queue", children: [
@@ -231,7 +240,7 @@ function openSeparatorEditor(node) {
 
 function mountPromptEntries(node, list, view, entries) {
 	let selectionById = new Map(view.state.selections.map((item) => [item.entryId, item]));
-	const virtualList = mountVirtualList(list, { rowHeight: 55, gap: 3, overscan: 5, onBeforeRender: () => closePromptSurfaces(node), renderItem: (entry) => {
+	const virtualList = mountVirtualList(list, { rowHeight: 64, gap: 5, minColumnWidth: 190, overscan: 3, onBeforeRender: () => closePromptSurfaces(node), renderItem: (entry) => {
 		const isSelected = selectionById.has(entry.id);
 		const row = el("div", `aa-prompt-selector-row${isSelected ? " is-selected" : ""}`);
 		const quickEditHint = node._aaPresetDraft ? "" : t("aaalice.promptSelector.thumbnailEditHint", "Double-click the thumbnail to edit this entry");
@@ -271,7 +280,7 @@ function updatePromptSelectorView(node, view, state, { resetScroll = false } = {
 	closePromptSurfaces(node);
 	view.virtualList.setState?.(state);
 	const selectedOnly = Boolean(node._aaalicePromptSelectedOnly);
-	const selectedCategoryCounts = promptLibraryStore.index.categoryTree.aggregateCounts(countPromptSelectionsByCategory(state, promptLibraryStore.snapshot.entries));
+	const selectedCategoryCounts = promptLibraryStore.index.categoryTree.aggregateCounts(countPromptSelectionsByCategory(state, promptLibraryStore.index.entryById));
 	if (view.categoryFilter) {
 		view.categoryFilter.setTree(promptLibraryStore.index.categoryTree, node._aaalicePromptCategory);
 		view.categoryFilter.setCounts(selectedCategoryCounts);
@@ -291,7 +300,7 @@ function updatePromptSelectorView(node, view, state, { resetScroll = false } = {
 		view.recentSort.setAttribute("aria-label", label);
 		view.recentSort.setAttribute("title", label);
 	}
-	const missing = resolvePromptSelections(state, promptLibraryStore.snapshot.entries).filter((item) => item.missing).length;
+	const missing = state.selections.filter(item => !promptLibraryStore.index.entryById.has(item.entryId)).length;
 	const selectedLabel = selectedOnly ? t("aaalice.promptSelector.showAll", "Show all matching prompts") : t("aaalice.promptSelector.showSelected", "Show selected prompts only");
 	view.summary.classList.toggle("is-active", selectedOnly);
 	view.summary.classList.toggle("is-error", Boolean(missing));
@@ -300,6 +309,8 @@ function updatePromptSelectorView(node, view, state, { resetScroll = false } = {
 	view.summary.setAttribute("aria-label", selectedLabel);
 	view.summary.setAttribute("title", selectedLabel);
 	view.summaryCount.textContent = String(state.selections.length);
+	view.overview.disabled = !state.selections.length;
+	view.panel.update(state);
 	view.summaryMissing.textContent = missing ? `${missing} ${t("aaalice.promptSelector.missingShort", "missing")}` : "";
 	view.summaryMissing.hidden = !missing;
 	view.clearAction.hidden = !state.selections.length;
@@ -313,6 +324,7 @@ function render(node, { syncHost = false } = {}) {
 	const root = node._aaalicePromptSelectorRoot;
 	if (!root) return;
 	const state = stateFor(node);
+	selectionOverview.get(node)?.update(state);
 	const selectedOnly = Boolean(node._aaalicePromptSelectedOnly);
 	const searchOpen = Boolean(node._aaalicePromptSearchOpen);
 	const existingView = node._aaalicePromptSelectorView;
@@ -331,7 +343,7 @@ function render(node, { syncHost = false } = {}) {
 	closePromptSurfaces(node); destroyVirtualLists(root);
 	root.replaceChildren();
 	const visibleEntries = filteredEntries(node, state);
-	const selectedCategoryCounts = promptLibraryStore.index.categoryTree.aggregateCounts(countPromptSelectionsByCategory(state, promptLibraryStore.snapshot.entries));
+	const selectedCategoryCounts = promptLibraryStore.index.categoryTree.aggregateCounts(countPromptSelectionsByCategory(state, promptLibraryStore.index.entryById));
 	const list = el("div", { className: "aa-prompt-selector-list", attrs: { tabindex: "0" } });
 	const view = { root, searchOpen, state, list };
 	list.addEventListener("pointerenter", () => {
@@ -397,7 +409,7 @@ function render(node, { syncHost = false } = {}) {
 	view.virtualList = virtualList;
 	node._aaalicePromptSelectorVirtualList = virtualList;
 	virtualList.setActive?.(node._aaalicePromptSelectorViewportActive !== false);
-	const missing = resolvePromptSelections(state, promptLibraryStore.snapshot.entries).filter((item) => item.missing).length;
+	const missing = state.selections.filter(item => !promptLibraryStore.index.entryById.has(item.entryId)).length;
 	const footer = el("footer", "aa-prompt-selector-footer");
 	const summaryCount = el("strong", null, String(state.selections.length));
 	const summaryMissing = el("em", null, missing ? `${missing} ${t("aaalice.promptSelector.missingShort", "missing")}` : "");
@@ -435,8 +447,20 @@ function render(node, { syncHost = false } = {}) {
 	const manageLibrary = button({ label: t("aaalice.promptSelector.manageLibrary", "Manage library"), iconName: "note", variant: "ghost", size: "sm", onClick: () => openWorkspace("library") });
 	const actions = el("div", { className: "aa-prompt-selector-footer-actions", children: node._aaPresetDraft
 		? [iconButton({ iconName: "settings", label: t("aaalice.promptSelector.separator", "Prompt separator"), variant: "ghost", onClick: () => openSeparatorEditor(node) })] : [manageLibrary] });
-	footer.append(summary, clearAction, actions);
-	root.append(toolbar, list, footer);
+	view.overview = overviewButton(node, {
+		read: () => stateFor(node),
+		remove: (id) => mutate(node, (current) => togglePromptSelection(current, id, false)),
+		beforeOpen: () => closePromptSurfaces(node),
+	});
+	view.overview.disabled = !state.selections.length;
+	footer.append(summary, view.overview, clearAction, actions);
+	view.panel = existingView?.panel ?? createSelectionPanel({
+		remove: (id) => mutate(node, (current) => togglePromptSelection(current, id, false)),
+		edit: (entry, values) => mutate(node, (current) => editPromptSelection(current, entry, values)),
+	});
+	const split = el("div", { className: "aa-selection-split", children: [list, view.panel.root] });
+	root.append(toolbar, split, footer);
+	view.panel.update(state);
 	node._aaalicePromptSelectorView = view;
 	list.scrollTop = listScrollTop;
 	virtualList.refresh();
@@ -477,6 +501,7 @@ export function createPromptSelectorControl(node, { draft = null, onError = null
 		root,
 		update: () => render(controller),
 		destroy: () => {
+			selectionOverview.get(controller)?.close();
 			if (controller._aaalicePromptFilterFrame) cancelAnimationFrame(controller._aaalicePromptFilterFrame);
 			promptLibraryStore.removeEventListener("change", onLibraryChange);
 			node._aaalicePromptSelectorSidebarViews?.delete(update);
@@ -486,6 +511,12 @@ export function createPromptSelectorControl(node, { draft = null, onError = null
 			closePromptSurfaces(controller); destroyVirtualLists(root); root.remove();
 		},
 	};
+}
+
+function restoreSelectorSize(node) {
+	const [width, height] = node.size ?? DEFAULT_SIZE;
+	if (width < MIN_WIDTH) node.setSize?.([DEFAULT_SIZE[0], Math.max(height, DEFAULT_SIZE[1])]);
+	else if (height < MIN_HEIGHT) node.setSize?.([width, MIN_HEIGHT]);
 }
 
 function setup(node, loaded = false) {
@@ -516,7 +547,8 @@ function setup(node, loaded = false) {
 		node._aaalicePromptSelectorVirtualList?.setActive?.(active);
 		if (active) render(node);
 	} });
-	addLifecycleDOMWidget(node, "aaalice_prompt_selector", "custom", root, { serialize: false, hideOnZoom: true, margin: 0, getMinHeight: () => MIN_WIDGET_HEIGHT, getValue: () => "", setValue: () => {} });
+	const widget = addLifecycleDOMWidget(node, "aaalice_prompt_selector", "custom", root, { serialize: false, hideOnZoom: true, margin: 0, getMinHeight: () => MIN_WIDGET_HEIGHT, getValue: () => "", setValue: () => {} });
+	bindDomWidgetWidthToNode(node, widget);
 	installDomWidgetResizePassthrough(node, root);
 	const previousMenu = node.getExtraMenuOptions;
 	node.getExtraMenuOptions = function (_canvas, options = []) {
@@ -526,12 +558,13 @@ function setup(node, loaded = false) {
 		return result;
 	};
 	const previousConfigure = node.onConfigure;
-	node.onConfigure = function () { const result = previousConfigure?.apply(this, arguments); stateFor(this); render(this); notifySidebarViews(this); return result; };
+	node.onConfigure = function () { const result = previousConfigure?.apply(this, arguments); restoreSelectorSize(this); stateFor(this); render(this); notifySidebarViews(this); return result; };
 	const previousRemoved = node.onRemoved;
-	node.onRemoved = function () { if (this._aaalicePromptFilterFrame) cancelAnimationFrame(this._aaalicePromptFilterFrame); this._aaalicePromptSelectorVisibility?.destroy?.(); this._aaalicePromptSelectorVisibility = null; this._aaalicePromptSelectorVirtualList = null; this._aaalicePromptSelectorView = null; this._aaalicePromptSelectorControl = null; this._aaalicePromptSelectorSidebarViews?.clear?.(); closePromptSurfaces(this); destroyVirtualLists(this._aaalicePromptSelectorRoot); cleanupDomWidgetResizePassthrough(this); this._aaalicePromptSelectorRoot?.remove(); return previousRemoved?.apply(this, arguments); };
+	node.onRemoved = function () { selectionOverview.get(this)?.close(); if (this._aaalicePromptFilterFrame) cancelAnimationFrame(this._aaalicePromptFilterFrame); this._aaalicePromptSelectorVisibility?.destroy?.(); this._aaalicePromptSelectorVisibility = null; this._aaalicePromptSelectorVirtualList = null; this._aaalicePromptSelectorView = null; this._aaalicePromptSelectorControl = null; this._aaalicePromptSelectorSidebarViews?.clear?.(); closePromptSurfaces(this); destroyVirtualLists(this._aaalicePromptSelectorRoot); cleanupDomWidgetResizePassthrough(this); this._aaalicePromptSelectorRoot?.remove(); return previousRemoved?.apply(this, arguments); };
 	const previousCompute = node.computeSize;
 	node.computeSize = function () { const size = previousCompute?.apply(this, arguments) || [MIN_WIDTH, MIN_HEIGHT]; return [Math.max(MIN_WIDTH, size[0]), Math.max(MIN_HEIGHT, size[1])]; };
-	render(node); if (!loaded) node.setSize?.(DEFAULT_SIZE);
+	if (loaded) restoreSelectorSize(node); else node.setSize?.([...DEFAULT_SIZE]);
+	render(node);
 }
 
 function installPromptHook() {
@@ -542,7 +575,7 @@ function installPromptHook() {
 		const usedEntryIds = new Set();
 		for (const node of allGraphNodes(app.graph).filter(isSelector)) {
 			const promptNodes = promptNodesForGraphNode(output, node); if (!promptNodes.length) continue;
-			const payload = materializePromptPayload(stateFor(node), promptLibraryStore.snapshot.entries);
+			const payload = materializePromptPayload(stateFor(node), promptLibraryStore.index.entryById);
 			const selectionPayloadJson = JSON.stringify(payload);
 			for (const promptNode of promptNodes) { promptNode.inputs ||= {}; promptNode.inputs.selection_payload_json = selectionPayloadJson; }
 			for (const selection of payload.selections) if (selection.text != null) usedEntryIds.add(selection.entryId);
@@ -556,6 +589,11 @@ app.registerExtension({
 	name: "ComfyUI.Aaalice.PromptSelector",
 	async init() { await ensureI18nReady(); },
 	async beforeRegisterNodeDef(nodeType, nodeData) { if (nodeData?.name !== NODE) return; const previous = nodeType.prototype.onNodeCreated; nodeType.prototype.onNodeCreated = function () { const result = previous?.apply(this, arguments); setup(this, false); return result; }; },
-	nodeCreated(node) { if (isSelector(node)) setup(node, false); }, loadedGraphNode(node) { if (isSelector(node)) setup(node, true); },
+	nodeCreated(node) { if (isSelector(node)) setup(node, false); }, loadedGraphNode(node) {
+		if (!isSelector(node)) return;
+		restoreSelectorSize(node);
+		if (!node._aaalicePromptSelectorMounted) setup(node, true);
+		else { render(node); notifySidebarViews(node); }
+	},
 	setup() { installPromptHook(); let refreshFrame = 0; promptLibraryStore.addEventListener("change", () => { if (refreshFrame) return; refreshFrame = requestAnimationFrame(() => { refreshFrame = 0; for (const node of allGraphNodes(app.graph)) if (isSelector(node) && node._aaalicePromptSelectorRoot?.isConnected) render(node); }); }); for (const node of allGraphNodes(app.graph)) if (isSelector(node)) setup(node, true); },
 });

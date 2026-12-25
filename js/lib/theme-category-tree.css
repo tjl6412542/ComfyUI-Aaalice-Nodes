@@ -28,6 +28,10 @@
 .aa-category-picker__option-copy { min-width: 0; overflow: hidden; font-size: 11px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
 .aa-category-picker__option-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; }
 .aa-category-picker__option > em { color: var(--aa-ui-muted); font-size: 10px; font-style: normal; font-variant-numeric: tabular-nums; }
+.aa-category-picker__option:has(.aa-category-ratio) .aa-category-picker__option-copy { font-size: 13px; }
+.aa-category-picker__option > .aa-category-ratio { white-space: nowrap; font-size: 12px; padding: 3px 8px; border-radius: 7px; }
+.aa-category-picker__option > .aa-category-ratio.has-picks { color: var(--aa-ui-text); font-weight: 650; background: color-mix(in srgb, var(--aa-ui-accent) 24%, var(--aa-ui-control)); }
+.aa-category-picker__option:has(.aa-category-ratio.has-picks):not(.is-selected, :hover, :focus-visible) { background: color-mix(in srgb, var(--aa-category-color, var(--aa-ui-accent)) 9%, transparent); }
 .aa-category-picker__option > .aa-ui-icon { width: 13px; color: transparent; }
 .aa-category-picker__option.is-selected > .aa-ui-icon { color: var(--aa-ui-accent); }
 .aa-prompt-selector .aa-category-picker__trigger { min-height: 34px; height: 34px; padding-block: 5px; }

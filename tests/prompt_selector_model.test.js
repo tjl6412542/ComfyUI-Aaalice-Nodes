@@ -1,7 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { clearPromptSelections, countPromptSelectionsByCategory, materializePromptPayload, normalizePromptSelectorState, resolvePromptSelections, setPromptWeight, togglePromptSelection } from "../js/lib/prompt_selector_model.js";
+import { clearPromptSelections, countPromptSelectionsByCategory, editPromptSelection, materializePromptPayload, normalizePromptSelectorState, resolvePromptSelections, setPromptWeight, togglePromptSelection } from "../js/lib/prompt_selector_model.js";
+
+test("selected prompt edits round-trip without writing into the library or another selector", () => {
+	const a = Object.freeze({ id: "a", title: "蓝天", text: "blue sky" });
+	const b = { id: "b", title: "日落", text: "sunset" };
+	const original = { separator: " | ", selections: [{ entryId: "b", weight: 1 }, { entryId: "a", weight: 1 }] };
+	const edited = editPromptSelection(original, a, { title: "晚霞", text: "sunset sky", weight: 1.35 });
+	const saved = normalizePromptSelectorState(JSON.parse(JSON.stringify(edited)));
+	assert.equal(resolvePromptSelections(saved, new Map([["a", a]]))[1].entry.title, "晚霞");
+	assert.equal(materializePromptPayload(original, [a,b]).selections[1].text, "blue sky");
+	assert.deepEqual(materializePromptPayload(saved, [a,b]), { version: 1, separator: " | ", selections: [
+		{ entryId: "b", text: "sunset", weight: 1 }, { entryId: "a", text: "sunset sky", weight: 1.35 },
+	] });
+	assert.equal(materializePromptPayload(saved, [b]).selections[1].text, undefined);
+	assert.deepEqual(togglePromptSelection(saved, "a", false).selections, [{ entryId: "b", weight: 1 }]);
+	const reset = editPromptSelection(saved, a, { ...a, weight: 1 });
+	assert.deepEqual(reset, normalizePromptSelectorState(original));
+	assert.equal(materializePromptPayload(reset, [{ ...a, text: "new" }]).selections[1].text, "new");
+});
 
 test("prompt selector supports cross-category selection and node-local order", () => {
 	let state = normalizePromptSelectorState(null);
@@ -39,4 +57,14 @@ test("category selection counts retain uncategorized entries and ignore missing 
 		{ id: "a", categoryId: "people" }, { id: "b", categoryId: null }, { id: "c", categoryId: "people" },
 	]);
 	assert.deepEqual([...counts], [["people", 1], [null, 1]]);
+});
+
+test("indexed selection uses direct lookups even for large libraries", () => {
+	const state = { selections: [{entryId: "a", weight: 1}, {entryId: "missing", weight: 1}] };
+	const index = new Map([["a", {id: "a", categoryId: "hair", text: "long hair"}]]);
+	index[Symbol.iterator] = () => { throw new Error("unexpected full library traversal"); };
+	assert.deepEqual([...countPromptSelectionsByCategory(state, index)], [["hair", 1]]);
+	assert.deepEqual(materializePromptPayload(state, index).selections, [
+		{entryId: "a", text: "long hair", weight: 1}, {entryId: "missing", weight: 1},
+	]);
 });

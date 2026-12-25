@@ -7,11 +7,14 @@ export function calculateVirtualRange({ count, rowHeight, scrollTop, viewportHei
 	return { start: Math.max(0, visibleStart - overscan), end: Math.min(count, visibleEnd + overscan) };
 }
 
-export function mountVirtualList(container, { rowHeight, gap = 0, overscan = 4, renderItem, renderEmpty, onBeforeRender }) {
+export function mountVirtualList(container, { rowHeight, gap = 0, minColumnWidth = 0, overscan = 4, renderItem, renderEmpty, onBeforeRender }) {
 	container._aaaliceVirtualList?.destroy();
 	container.classList.add("aa-virtual-list");
 	const spacer = document.createElement("div"); spacer.className = "aa-virtual-list__spacer"; container.replaceChildren(spacer);
 	let items = [];
+	let columns = 1;
+	let measured = false;
+	const rowCount = () => Math.ceil(items.length / columns);
 	let frame = 0;
 	let previousStart = -1;
 	let previousEnd = -1;
@@ -19,7 +22,7 @@ export function mountVirtualList(container, { rowHeight, gap = 0, overscan = 4, 
 	let active = true;
 	const clearRendered = () => {
 		previousStart = -1; previousEnd = -1;
-		spacer.style.height = items.length ? `${items.length * rowHeight}px` : "100%";
+		spacer.style.height = items.length ? `${rowCount() * rowHeight}px` : "100%";
 		spacer.replaceChildren();
 	};
 
@@ -29,13 +32,32 @@ export function mountVirtualList(container, { rowHeight, gap = 0, overscan = 4, 
 		if (!items.length) {
 			previousStart = 0; previousEnd = 0; spacer.style.height = "100%"; spacer.replaceChildren(renderEmpty?.() || ""); return;
 		}
-		const { start, end } = calculateVirtualRange({ count: items.length, rowHeight, scrollTop: container.scrollTop, viewportHeight: container.clientHeight, overscan });
+		if (minColumnWidth && spacer.clientWidth) {
+			const next = Math.max(1, Math.floor((spacer.clientWidth + gap) / (minColumnWidth + gap)));
+			if (next !== columns) {
+				// Keep the first visible entry in view as rows reflow on resize.
+				const first = Math.floor(container.scrollTop / rowHeight) * columns;
+				columns = next;
+				spacer.style.height = `${rowCount() * rowHeight}px`;
+				// A detached list may receive a saved pixel offset before its first layout.
+				if (measured) container.scrollTop = Math.floor(first / columns) * rowHeight;
+				force = true;
+			}
+			measured = true;
+		}
+		const { start, end } = calculateVirtualRange({ count: rowCount(), rowHeight, scrollTop: container.scrollTop, viewportHeight: container.clientHeight, overscan });
 		if (!force && start === previousStart && end === previousEnd) return;
 		onBeforeRender?.();
-		previousStart = start; previousEnd = end; spacer.style.height = `${items.length * rowHeight}px`; spacer.replaceChildren();
+		previousStart = start; previousEnd = end; spacer.style.height = `${rowCount() * rowHeight}px`; spacer.replaceChildren();
 		for (let index = start; index < end; index += 1) {
 			const slot = document.createElement("div"); slot.className = "aa-virtual-list__item"; slot.style.top = `${index * rowHeight}px`; slot.style.height = `${Math.max(1, rowHeight - gap)}px`;
-			slot.append(renderItem(items[index], index)); spacer.append(slot);
+			if (columns > 1) {
+				slot.style.display = "grid";
+				slot.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+				slot.style.columnGap = `${gap}px`;
+			}
+			for (let i = index * columns; i < Math.min(items.length, (index + 1) * columns); i++) slot.append(renderItem(items[i], i));
+			spacer.append(slot);
 		}
 	};
 	const schedule = () => { if (frame || destroyed) return; frame = requestAnimationFrame(() => { frame = 0; draw(); }); };
@@ -45,7 +67,7 @@ export function mountVirtualList(container, { rowHeight, gap = 0, overscan = 4, 
 		setItems(nextItems, { preserveScroll = true } = {}) {
 			items = Array.isArray(nextItems) ? nextItems : [];
 			if (!preserveScroll) container.scrollTop = 0;
-			const maximum = Math.max(0, items.length * rowHeight - container.clientHeight);
+			const maximum = Math.max(0, rowCount() * rowHeight - container.clientHeight);
 			if (container.scrollTop > maximum) container.scrollTop = maximum;
 			previousStart = -1; previousEnd = -1; draw(true);
 		},

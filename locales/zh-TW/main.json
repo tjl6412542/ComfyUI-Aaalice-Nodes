@@ -78,6 +78,8 @@
       "toast": { "runFirst": "請先執行一次工作流程，再進行分享。", "verifiedRunFirst": "Discord 伺服器成員身分已驗證。請先執行一次工作流程，再進行分享。", "connected": "Discord 伺服器成員身分驗證成功。", "sent": "影像和提示詞已傳送到 Discord。", "partial": "部分頻道傳送成功；已保留失敗頻道供重試：", "disconnected": "已中斷 Discord 連線。", "promptSet": "提示詞來源已設定。請儲存並重新執行工作流程後再分享。", "promptCleared": "Discord 提示詞來源已清除，請儲存工作流程以保留修改。" }
     },
     "promptSelector": {
+      "picked": "已選提示詞", "pickedEmpty": "點選詞條加到這裡", "editPicked": "編輯此節點的詞條", "localTitle": "中文名稱", "localText": "輸出提示詞", "restoreEntry": "還原", "nodeOnly": "僅修改此節點",
+      "overview": "已選總覽", "overviewSearch": "搜尋中文、英文或分類", "overviewCopy": "複製全部已選詞", "overviewRemove": "取消選擇", "overviewOrder": "依輸出順序排列，不含前綴",
       "search": "搜尋詞庫", "allCategories": "全部分類", "allCollections": "全部收藏夾",
       "filters": "提示詞篩選", "openSearch": "展開搜尋", "collapseSearch": "收起搜尋", "recentSort": "按最近使用排序", "recentSortActive": "最近使用優先；點擊恢復詞庫順序", "recentUsageFailed": "無法更新最近使用記錄", "showSelected": "僅顯示已選詞條", "showAll": "顯示全部相符詞條", "noResultsTitle": "沒有找到提示詞", "noResults": "沒有符合條件的詞條。", "manageLibrary": "管理詞庫", "emptySelected": "尚未選擇提示詞。", "clearAll": "清除已選",
       "missing": "詞庫引用已失效", "missingShort": "項失效", "selected": "項已選", "weight": "權重", "weightHint": "滾輪或方向鍵調整，點擊重設為 1", "thumbnailEditHint": "連按兩下縮圖可快速編輯詞條", "uncategorized": "未分類", "categorySummary": "已選分類分佈", "outputQueue": "已選輸出佇列", "moreSelected": "還有更多已選詞條", "separator": "提示詞分隔符號", "separatorMenu": "⚙️ 設定提示詞分隔符號…", "copyEntry": "複製提示詞", "entryCopied": "提示詞已複製到剪貼簿", "copyFailedDetail": "剪貼簿拒絕了複製操作。"

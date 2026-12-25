@@ -422,7 +422,14 @@ test("PromptSelector exposes scannable selected and category states", () => {
 	assert.match(selector, /list\._aaaliceVirtualList\?\.setItems\(filteredEntries\(node, stateFor\(node\)\), \{ preserveScroll: false \}\)/);
 	assert.match(selector, /mountPromptEntries/);
 	assert.match(selector, /mountVirtualList/);
-	assert.match(selector, /root\.append\(toolbar, list, footer\);\s*node\._aaalicePromptSelectorView = view;\s*list\.scrollTop = listScrollTop;\s*virtualList\.refresh\(\);/s);
+	assert.match(selector, /className: "aa-selection-split", children: \[list, view\.panel\.root\]/);
+	assert.match(selector, /root\.append\(toolbar, split, footer\);\s*view\.panel\.update\(state\);\s*node\._aaalicePromptSelectorView = view;\s*list\.scrollTop = listScrollTop;\s*virtualList\.refresh\(\);/s);
+	assert.match(selector, /function updatePromptSelectorView[\s\S]*?view\.panel\.update\(state\);[\s\S]*?view\.virtualList\.setItems/);
+	assert.match(selector, /loadedGraphNode\(node\)[\s\S]*?else \{ render\(node\); notifySidebarViews\(node\); \}/);
+	assert.match(theme, /\.aa-selection-split \{[^}]*flex-direction: row/);
+	assert.doesNotMatch(theme, /\.aa-selection-split \{[^}]*flex-direction: column/);
+	assert.match(theme, /\.aa-picked-list \{[^}]*display: flex;[^}]*flex-wrap: wrap/);
+	assert.match(theme, /\.aa-picked-row\.is-editing \{[^}]*flex: 0 0 100%/);
 	assert.match(selector, /createImagePreview/);
 	assert.match(imagePreview, /aa-image-preview-selection/);
 	assert.match(imagePreview, /icon\("statusCheck"\)/);
@@ -486,21 +493,28 @@ test("PromptSelector exposes scannable selected and category states", () => {
 	assert.match(theme, /\.aa-prompt-entry-details-prompt > p, \.aa-prompt-entry-details-note > p\s*\{[^}]*white-space:\s*pre-wrap/s);
 });
 
-test("PromptSelector uses the spacious reference size as its default and resize floor", () => {
-	assert.match(selector, /const DEFAULT_SIZE = \[440, 560\]/);
-	assert.match(selector, /const MIN_WIDTH = 440/);
-	assert.match(selector, /const MIN_HEIGHT = 560/);
+test("PromptSelector opens old narrow nodes at the larger default and keeps widget width in sync", () => {
+	assert.match(selector, /const DEFAULT_SIZE = \[960, 720\]/);
+	assert.match(selector, /const MIN_WIDTH = 800/);
+	assert.match(selector, /const MIN_HEIGHT = 600/);
 	assert.match(selector, /const MIN_WIDGET_HEIGHT = 240/);
 	assert.match(selector, /getMinHeight: \(\) => MIN_WIDGET_HEIGHT/);
-	assert.match(selector, /if \(!loaded\) node\.setSize\?\.\(DEFAULT_SIZE\)/);
+	assert.match(selector, /if \(loaded\) restoreSelectorSize\(node\); else node\.setSize\?\.\(\[\.\.\.DEFAULT_SIZE\]\)/);
+	assert.match(selector, /loadedGraphNode\(node\)[\s\S]*?restoreSelectorSize\(node\)/);
+	assert.match(selector, /bindDomWidgetWidthToNode\(node, widget\)/);
+	assert.match(selector, /minColumnWidth: 190/);
 	assert.match(selector, /Math\.max\(MIN_WIDTH, size\[0\]\)/);
 	assert.match(selector, /Math\.max\(MIN_HEIGHT, size\[1\]\)/);
-	assert.match(theme, /\.lg-node:has\(\.aa-prompt-selector\):not\(\[data-collapsed\]\) > \[data-testid="node-inner-wrapper"\] \{[^}]*min-width: 440px;[^}]*min-height: 590px;/);
+	assert.match(theme, /\.lg-node:has\(\.aa-prompt-selector\):not\(\[data-collapsed\]\) > \[data-testid="node-inner-wrapper"\] \{[^}]*min-width: 800px;[^}]*min-height: 630px;/);
 	assert.doesNotMatch(theme, /\.lg-node:has\(\.aa-prompt-selector\):not\(\[data-collapsed\]\) \{[^}]*min-width:/);
 });
 
 test("category filters reuse the shared searchable tree picker", () => {
 	assert.match(categoryPicker, /export function categoryPicker/);
+	assert.match(categoryPicker, /countBadge\(record\.id\)/);
+	assert.match(categoryPicker, /countBadge\(UNCATEGORIZED_CATEGORY_ID\)/);
+	assert.match(categoryPicker, /if \(!countValues\) return \[el\("em", null, String\(total\)\)\]/);
+	assert.match(categoryPicker, /aa-category-ratio[\s\S]*?has-picks/);
 	assert.match(categoryPicker, /createAnchoredPopover/);
 	assert.match(categoryPicker, /role: "listbox"/);
 	assert.match(categoryPicker, /record\.pathLabel/);

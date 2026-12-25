@@ -8,6 +8,12 @@
 
 # ComfyUI-Aaalice-Nodes
 
+> **社区分支 · 提示词选择器增强版**  基于 [Aaalice233 的原项目](https://github.com/Aaalice233/ComfyUI-Aaalice-Nodes) 修改。右侧常驻已选区支持标签换行、编辑和移除，左侧按宽度显示多列。分类数字表示已选数 / 总数。名称和权重可以在当前节点单独修改。
+>
+> 若要使用此分支，请在 `custom_nodes` 目录执行 `git clone https://github.com/tjl6412542/ComfyUI-Aaalice-Nodes.git`，并重启 ComfyUI。已有原版时先备份并将原版移出节点目录，避免重复加载。下方 Manager 安装说明指向原版。
+>
+> **离线导入 CL Tagger 词表**  从本仓库根目录执行 `python scripts/build_cl_tagger_archive.py model_vocabulary.json tags.zip --csv translations.csv`，再在提示词库导入生成的 ZIP。建议先导出旧词库，导入前核对冲突。`--csv` 可省略或重复，UTF-8 CSV 前两列为英文标签和显示名称，后面的文件优先。模型需提供 `tag_to_category`。未匹配的词会保留原文，分类依据关键词推断。此工具只新建压缩包，不读取或修改本机数据库。模型、个人词库及第三方翻译表需自行准备。
+
 面向 ComfyUI 的紧凑参数控件和工作流工具。
 
 > 当前为已发布的预览版。首次稳定发布前，工作流格式和节点行为仍可能调整。旧版工作流不会自动迁移；词库管理可以导入下文列出的受支持旧版词库导出文件。
