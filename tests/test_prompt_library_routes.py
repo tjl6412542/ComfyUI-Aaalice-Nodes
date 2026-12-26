@@ -159,11 +159,14 @@ class PromptLibraryRouteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_usage_success_does_not_emit_audit_noise(self):
         entry = routes.get_library().create_entry({"title": "A", "text": "a"})
-        with patch.object(routes, "_changed"), self.assertNoLogs(routes.logger, level="INFO"):
+        with patch.object(routes, "_changed") as changed, self.assertNoLogs(routes.logger, level="INFO"):
             response = await routes._handler(routes.record_usage, action="entries.usage.updated")(
-                FakeRequest({"entryIds": [entry["id"]]}),
+                FakeRequest({"entryIds": [entry["id"], entry["id"]]}),
             )
         self.assertEqual(response.status, 200)
+        stamp = routes.get_library().get_entry(entry["id"])["lastUsedAt"]
+        self.assertEqual(json.loads(response.text), {"updated": 1, "entryIds": [entry["id"]], "lastUsedAt": stamp})
+        changed.assert_called_once_with("entries.usage.updated", entryIds=[entry["id"]], lastUsedAt=stamp)
 
     async def test_import_audit_only_records_applied_count(self):
         source = Path(self.temp.name) / "audit.json"

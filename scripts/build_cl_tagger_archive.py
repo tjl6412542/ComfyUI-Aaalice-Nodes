@@ -227,6 +227,7 @@ def main():
         type=Path,
         help="UTF-8 tag,title CSV. Later files take precedence.",
     )
+    parser.add_argument("--detailed", action="store_true", help="Add Chinese subcategories and leaf groups")
     args = parser.parse_args()
     tags = json.loads(args.vocabulary.read_text(encoding="utf-8-sig"))[
         "tag_to_category"
@@ -234,6 +235,12 @@ def main():
     if not isinstance(tags, dict) or not tags:
         parser.error("Expected a nonempty tag_to_category object")
     manifest = make_manifest(tags, read_titles(args.csv))
+    if args.detailed:
+        if __package__:
+            from .tag_categories import refine
+        else:
+            from tag_categories import refine
+        refine(manifest, normalized)
     with zipfile.ZipFile(args.output, "x", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(
             "manifest.json",

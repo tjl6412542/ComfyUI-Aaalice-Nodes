@@ -31,10 +31,8 @@ export class LibraryIndex {
 			return !needle || this.searchText.get(entry.id)?.includes(needle);
 		});
 		if (!recentFirst) return matches;
-		return matches
-			.map((entry, index) => ({ entry, index }))
-			.sort((left, right) => (Number(right.entry.lastUsedAt) || 0) - (Number(left.entry.lastUsedAt) || 0) || left.index - right.index)
-			.map(({ entry }) => entry);
+		// Stable sort preserves manual order within a batch, including never-used entries.
+		return matches.sort((left, right) => (Number(right.lastUsedAt) || 0) - (Number(left.lastUsedAt) || 0));
 	}
 
 	category(id) { return this.categoryById.get(id) || null; }

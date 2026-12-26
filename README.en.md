@@ -8,6 +8,8 @@
 
 # ComfyUI-Aaalice-Nodes
 
+> Recent ordering now syncs only the affected entries and timestamp. Add `--detailed` to the offline converter command below for up to three levels of Chinese categories, including adult topics. The optional rules use English tags and Chinese titles. They do not access the installed database.
+
 > **Community fork of [Aaalice233’s project](https://github.com/Aaalice233/ComfyUI-Aaalice-Nodes).** This fork adds a persistent selection panel on the right, wrapping chips, local title/text/weight edits, a responsive grid and selected/total counts.
 >
 > Run `git clone https://github.com/tjl6412542/ComfyUI-Aaalice-Nodes.git` in `custom_nodes` and restart ComfyUI. Back up and move any existing upstream installation out of that folder first. Manager instructions below install upstream.

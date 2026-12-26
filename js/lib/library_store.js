@@ -20,7 +20,12 @@ export class PromptLibraryStore extends EventTarget {
 		this.loading = false;
 		this.loaded = false;
 		this.loadPromise = null;
-		this.onServerChange = () => { void this.refresh(); };
+		this.usageRevision = 0;
+		this.onServerChange = ({ detail }) => {
+			if (detail?.action === "entries.usage.updated") {
+				if (detail.entryIds) this.applyUsage(detail.entryIds, detail.lastUsedAt);
+			} else void this.refresh();
+		};
 		api.addEventListener("aaalice.prompt_library.changed", this.onServerChange);
 	}
 
@@ -65,7 +70,34 @@ export class PromptLibraryStore extends EventTarget {
 	deleteEntry(id) { return this.json(`/entries/${encodeURIComponent(id)}`, { method: "DELETE" }); }
 	batchEntries(data) { return this.json("/entries/batch", { body: data }); }
 	deleteEntries(entryIds) { return this.json("/entries/batch-delete", { body: { entryIds } }); }
-	recordUsage(entryIds) { return this.json("/entries/usage", { body: { entryIds } }); }
+	applyUsage(entryIds, timestamp) {
+		if (this.loadPromise) {
+			const apply = () => this.applyUsage(entryIds, timestamp);
+			this.loadPromise.then(apply, apply);
+			return;
+		}
+		let changed = false;
+		for (const id of entryIds) {
+			const entry = this.index.entryById.get(id);
+			if (entry && timestamp > (entry.lastUsedAt || 0)) {
+				entry.lastUsedAt = timestamp;
+				changed = true;
+			}
+		}
+		if (changed) {
+			this.usageRevision++;
+			this.dispatchEvent(new CustomEvent("change", { detail: this.snapshot }));
+		}
+	}
+
+	async recordUsage(entryIds) {
+		const response = await checked(await api.fetchApi(`${ENDPOINT}/entries/usage`, {
+			method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entryIds }),
+		}));
+		const result = await response.json();
+		this.applyUsage(entryIds, result.lastUsedAt ?? Date.now());
+		return result;
+	}
 	reorder(data) { return this.json("/reorder", { body: data }); }
 	createCategory(data) { return this.json("/categories", { body: data }); }
 	updateCategory(id, data) { return this.json(`/categories/${encodeURIComponent(id)}`, { method: "PATCH", body: data }); }

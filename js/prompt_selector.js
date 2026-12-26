@@ -66,7 +66,7 @@ function filteredEntries(node, state) {
 		collectionId: node._aaalicePromptCollection,
 		recentFirst: node._aaalicePromptRecentFirst !== false,
 	};
-	const key = JSON.stringify(filters);
+	const key = JSON.stringify([filters, filters.recentFirst ? promptLibraryStore.usageRevision : 0]);
 	const index = promptLibraryStore.index;
 	const cached = lastFilter.get(node);
 	const entries = cached?.index === index && cached.key === key ? cached.entries : promptLibraryStore.filterEntries(filters);

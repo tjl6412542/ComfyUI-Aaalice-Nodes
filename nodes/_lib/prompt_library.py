@@ -350,9 +350,12 @@ class PromptLibrary(PromptCategoryMixin):
         return len(unique_ids)
 
     def record_usage(self, entry_ids: list[str]) -> int:
+        return self.record_usage_batch(entry_ids)[0]
+
+    def record_usage_batch(self, entry_ids: list[str]) -> tuple[int, int]:
         unique_ids = list(dict.fromkeys(entry_ids))
         if not unique_ids:
-            return 0
+            return 0, 0
         with self.transaction() as db:
             placeholders = ",".join("?" for _ in unique_ids)
             found = int(db.execute(
@@ -366,7 +369,7 @@ class PromptLibrary(PromptCategoryMixin):
                 f"UPDATE entries SET last_used_at = ? WHERE id IN ({placeholders})",
                 (used_at, *unique_ids),
             )
-        return len(unique_ids)
+        return len(unique_ids), used_at
 
     def batch_update_entries(
         self,

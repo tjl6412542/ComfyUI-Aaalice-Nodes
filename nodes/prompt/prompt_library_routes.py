@@ -56,11 +56,11 @@ async def _json(request: web.Request) -> dict[str, Any]:
     return data
 
 
-def _changed(action: str, item_id: str | None = None) -> None:
+def _changed(action: str, item_id: str | None = None, **details) -> None:
     try:
         from server import PromptServer
 
-        PromptServer.instance.send_sync("aaalice.prompt_library.changed", {"action": action, "id": item_id})
+        PromptServer.instance.send_sync("aaalice.prompt_library.changed", {"action": action, "id": item_id, **details})
     except Exception:
         logger.exception("Prompt library mutation succeeded but change notification failed")
 
@@ -75,7 +75,9 @@ def _handler(operation: Callable[..., Any], *, action: str | None = None):
                     if item_id is None and isinstance(result, dict):
                         item_id = result.get("id")
                     logger.info("[Aaalice PromptLibrary] action=%s item_id=%r", action, item_id)
-                _changed(action, request.match_info.get("id"))
+                    _changed(action, request.match_info.get("id"))
+                else:
+                    _changed(action, entryIds=result["entryIds"], lastUsedAt=result["lastUsedAt"])
             if isinstance(result, web.StreamResponse):
                 return result
             return web.json_response(result if result is not None else {"ok": True})
@@ -176,7 +178,9 @@ async def record_usage(request: web.Request):
     entry_ids = data.get("entryIds")
     if not isinstance(entry_ids, list) or not all(isinstance(item, str) for item in entry_ids):
         raise ValueError("entryIds must be a string list")
-    return {"updated": get_library().record_usage(entry_ids)}
+    ids = list(dict.fromkeys(entry_ids))
+    count, timestamp = await asyncio.to_thread(get_library().record_usage_batch, ids)
+    return {"updated": count, "entryIds": ids, "lastUsedAt": timestamp}
 
 
 async def reorder(request: web.Request):

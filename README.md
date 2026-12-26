@@ -8,6 +8,8 @@
 
 # ComfyUI-Aaalice-Nodes
 
+> 最近使用排序只同步本次使用的词条和时间。需要更细的中文分类时，在下方离线导入命令末尾加 `--detailed`，会按英文标签与中文标题生成最多三级分类，含成人主题分组。该选项不会读取或直接修改已有数据库。
+
 > **社区分支 · 提示词选择器增强版**  基于 [Aaalice233 的原项目](https://github.com/Aaalice233/ComfyUI-Aaalice-Nodes) 修改。右侧常驻已选区支持标签换行、编辑和移除，左侧按宽度显示多列。分类数字表示已选数 / 总数。名称和权重可以在当前节点单独修改。
 >
 > 若要使用此分支，请在 `custom_nodes` 目录执行 `git clone https://github.com/tjl6412542/ComfyUI-Aaalice-Nodes.git`，并重启 ComfyUI。已有原版时先备份并将原版移出节点目录，避免重复加载。下方 Manager 安装说明指向原版。
